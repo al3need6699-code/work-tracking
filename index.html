@@ -2163,6 +2163,91 @@ async function cloudPull(){
   applyStore(obj); clBaseline([...changed]);
   hydrateAll(); badges(); renderView();
 }
+/* ربط النسخة المحلية مع الرابط: تدخلين بحسابك في الرابط ويرتفع كل شي مباشرة (بدون ملف) */
+const CLOUD_LINK = "https://work-tracking-platform.vercel.app/";
+const CLOUD_PUB = {url:"https://lahksgcatqnuqvfscsym.supabase.co", key:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxhaGtzZ2NhdHFudXF2ZnNjc3ltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxNDQ4MDUsImV4cCI6MjExMjcyMDgwNX0.3UnkJ3hyNvQW4LdvjfYdawzf4T33j1y4eXv503IG7ik"};
+function loadSupabase(){
+  if (window.supabase) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"; s.onload = res; s.onerror = () => rej(new Error("تعذّر الاتصال بالإنترنت")); document.head.appendChild(s); });
+}
+/* الدمج: يفتح الرابط (اللي أنتِ داخلة فيه) ويرسل له البيانات، والرابط يسألك تأكيد ويحفظها */
+function mergeToLink(){
+  const s = snapshot();
+  const data = {rc:s.rc, co:s.co, fines:s.fines, maint:s.maint, stock:s.stock, depts:s.depts, users:s.users.map(({hash, salt, pwAt, mustChange, ...u}) => u), config:cloudConfig()};
+  const origin = new URL(CLOUD_LINK).origin;
+  const w = window.open(CLOUD_LINK, "rcjyLink");
+  if (!w) { alert("المتصفح منع فتح الرابط. اسمحي بالنوافذ المنبثقة لهذه الصفحة وجربي مرة ثانية."); return; }
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(10,20,50,.55);display:grid;place-items:center";
+  box.innerHTML = `<div style="background:var(--card,#fff);padding:22px;border-radius:16px;width:min(400px,92vw);display:grid;gap:10px;direction:rtl;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <b style="font-size:17px">دمج البيانات مع الرابط</b>
+    <div id="mgMsg">فتحت الرابط في تبويب جديد… إذا طلب منك الدخول، سجلي دخولك هناك.</div>
+    <small class="muted">بعدها بيسألك الرابط «تدمجينها في الرابط الحين؟» اضغطي موافق (OK).</small>
+    <button class="ghost" type="button" id="mgX">إغلاق</button></div>`;
+  document.body.appendChild(box);
+  const msg = box.querySelector("#mgMsg");
+  let tries = 0, finished = false;
+  const stop = () => { finished = true; clearInterval(timer); removeEventListener("message", onAck); };
+  box.querySelector("#mgX").onclick = () => { stop(); box.remove(); };
+  const onAck = ev => {
+    if (ev.origin !== origin || !ev.data || ev.data.type !== "rcjy-merge-ack") return;
+    const {state, text} = ev.data;
+    if (state === "wait") msg.textContent = "سجلي دخولك في الرابط (التبويب الثاني) وبيكمل الدمج تلقائياً…";
+    else if (state === "got") { clearInterval(timer); msg.textContent = "وصلت البيانات للرابط ✅ روحي للتبويب الثاني واضغطي موافق (OK)."; }
+    else if (state === "done") { stop(); msg.textContent = text + " — الدمج تم، والرابط فيه كل البيانات الحين."; }
+    else { stop(); msg.textContent = "ما اكتمل: " + text; msg.style.color = "#c0392b"; }
+  };
+  addEventListener("message", onAck);
+  const timer = setInterval(() => {
+    if (finished) return;
+    if (w.closed || ++tries > 200) { stop(); msg.textContent = "انقفل الرابط قبل ما يكتمل الدمج. جربي مرة ثانية."; return; }
+    try { w.postMessage({type:"rcjy-merge", data}, origin); } catch(e) {}
+  }, 1500);
+}
+function pushToCloud(){
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(10,20,50,.55);display:grid;place-items:center";
+  box.innerHTML = `<form style="background:var(--card,#fff);color:inherit;padding:22px;border-radius:16px;width:min(380px,92vw);display:grid;gap:10px;direction:rtl;box-shadow:0 20px 60px rgba(0,0,0,.3)">
+    <b style="font-size:17px">ربط مع الرابط ورفع البيانات</b>
+    <small class="muted">ادخلي بنفس البريد وكلمة المرور اللي تدخلين فيها على الرابط.</small>
+    <input name="em" type="email" required placeholder="البريد" value="${esc((me && me.email) || OWNER_MAIL.toLowerCase())}" style="padding:10px;border-radius:10px;border:1px solid #ccd">
+    <input name="pw" type="password" required placeholder="كلمة المرور" autocomplete="current-password" style="padding:10px;border-radius:10px;border:1px solid #ccd">
+    <div id="pushMsg" style="min-height:20px;font-size:14px"></div>
+    <div style="display:flex;gap:8px"><button class="cta" type="submit">ربط ورفع</button><button class="ghost" type="button" id="pushX">إلغاء</button></div></form>`;
+  document.body.appendChild(box);
+  const f = box.querySelector("form"), msg = box.querySelector("#pushMsg");
+  box.querySelector("#pushX").onclick = () => box.remove();
+  f.pw.focus();
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const btn = f.querySelector("[type=submit]"); btn.disabled = true;
+    const say = (t, bad) => { msg.textContent = t; msg.style.color = bad ? "#c0392b" : ""; };
+    let sb;
+    try {
+      say("جاري الاتصال…");
+      await loadSupabase();
+      sb = window.supabase.createClient(CLOUD_PUB.url, CLOUD_PUB.key, {auth:{persistSession:false}});
+      const {error: le} = await sb.auth.signInWithPassword({email:f.em.value.trim().toLowerCase(), password:f.pw.value});
+      if (le) throw new Error(/Invalid login/i.test(le.message) ? "البريد أو كلمة المرور غير صحيحة" : le.message);
+      f.pw.value = "";
+      const db = () => sb.from("records");
+      const up = async (rows, label) => { for (let i = 0; i < rows.length; i += 300) { say(`جاري رفع ${label}… ${Math.min(i + 300, rows.length)} من ${rows.length}`); const {error} = await db().upsert(rows.slice(i, i + 300)); if (error) throw new Error(label + ": " + error.message); } };
+      const users = store.users.filter(u => u.email).map(clUserRow);
+      say("جاري رفع الموظفين…");
+      const {error: ue} = await sb.from("profiles").upsert(users, {onConflict:"name"}); if (ue) throw new Error("الموظفون: " + ue.message);
+      for (const k of ["depts","rc","co","fines","maint","stock"]) await up((store[k] || []).map(x => clRow(k, x)), FILE_LABEL[k]);
+      const {error: ce} = await db().upsert({kind:"meta", rid:"config", data:cloudConfig(), updated_by:me.name}); if (ce) throw new Error("الإعدادات: " + ce.message);
+      /* نحفظ معرّفات الربط محلياً حتى يحدّث الرفع الجاي نفس الخطابات بدل ما يكررها */
+      commit("rc","co","fines","maint","stock");
+      const cnt = async k => { const {count} = await db().select("rid", {count:"exact", head:true}).eq("kind", k); return count || 0; };
+      const [nRc, nCo] = [await cnt("rc"), await cnt("co")];
+      await db().insert({kind:"log", rid:newId(), data:{id:newId(), at:new Date().toISOString(), user:me.name, role:me.role, dept:me.dept || DEPT0, action:"ربط النسخة المحلية ورفع البيانات", sec:"", target:"", detail:`${store.rc.length} خطاب هيئة، ${store.co.length} خطاب شركة`, notes:[]}, names:[], dept:DEPT0, updated_by:me.name});
+      say(`تم ✅ الرابط فيه الحين ${nRc} خطاب هيئة و${nCo} خطاب شركة. افتحي الرابط وحدّثي الصفحة.`);
+      btn.textContent = "فتح الرابط"; btn.disabled = false; btn.type = "button"; btn.onclick = () => { window.open(CLOUD_LINK, "_blank"); box.remove(); };
+    } catch(e) { say(e.message || String(e), true); btn.disabled = false; }
+    finally { if (sb) sb.auth.signOut().catch(() => {}); }
+  };
+}
 /* نقل البيانات للنسخة الأونلاين: ملف واحد فيه كل البيانات وإعدادات المنصة (بدون كلمات المرور) */
 const cloudConfig = () => ({NAMES_EN, DATA_EN, CONTRACTS, COMPANY, ALL_EMPS, OWNER, CHIEF, CO_STORE_USERS, EMP_MAIL, OWNER_MAIL, COMPANY_EN});
 
@@ -2348,8 +2433,9 @@ function renderDataPanel(){
       <input type="file" id="dpImport" accept=".json,application/json" multiple hidden>` : ""}
     </div>
     ${!CL && isSuper() ? `<div class="h4" style="margin-top:16px">النسخة الأونلاين</div>
-    <div class="acts"><button type="button" class="cta" id="dpCloud"><i data-lucide="cloud-upload"></i>تنزيل ملف النقل للسحابة</button></div>
-    <small class="muted">ملف واحد فيه كل البيانات والموظفين (بدون كلمات المرور). افتحي المنصة الأونلاين بحسابك واستورديه من «مجلد البيانات».</small>` : ""}`;
+    <div class="acts"><button type="button" class="cta" id="dpPush"><i data-lucide="link"></i>دمج البيانات مع الرابط</button>
+      <button type="button" class="ghost" id="dpCloud"><i data-lucide="cloud-upload"></i>تنزيل ملف النقل للسحابة</button></div>
+    <small class="muted">«دمج البيانات مع الرابط» يفتح الرابط ويرسل له كل الخطابات والملاحظات والموظفين، وتأكدين هناك بضغطة. ينفع تعيدينه بعد أي تحديث، ويحدّث نفس الخطابات بدون تكرار.</small>` : ""}`;
   icons();
   $("#mClose").onclick = closeModal;
   const on = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
@@ -2357,6 +2443,7 @@ function renderDataPanel(){
   on("dpSave", async () => { await saveNow(true); toast(saveError ? "تعذّر الحفظ" : "تم حفظ نسخة Excel"); });
   on("dpXlsx", () => { try { downloadBlob(`نظام-متابعة-الخطابات-${todayISO()}.xlsx`, new Blob([XLSX.write(excelBook(), {type:"array", bookType:"xlsx"})], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})); } catch(e) { toast(e.message); } });
   on("dpJson", () => { const s = snapshot(); if (!isSuper()) PRIVATE_KEYS.forEach(k => delete s[k]); downloadBlob(`بيانات-النظام-${todayISO()}.json`, new Blob([JSON.stringify(s, null, 2)], {type:"application/json"})); });
+  on("dpPush", mergeToLink);
   on("dpCloud", () => {
     const s = snapshot();
     s.users = s.users.map(({hash, salt, pwAt, mustChange, ...u}) => u);
@@ -2379,10 +2466,19 @@ function renderDataPanel(){
     if (!keys.length) { toast("لم أجد بيانات معروفة في الملف"); return; }
     if (CL) {
       /* النقل للسحابة: يحفظ الكل في قاعدة البيانات ثم يعيد تحميل الصفحة حتى تشتغل الإعدادات */
-      if (!isSuper()) return;
-      const nRc = (got.rc || []).length, nCo = (got.co || []).length;
       const names = [...e.target.files].map(f => f.name).join("، ");
-      if (!nRc && !nCo) { alert(`الملف «${names}» ما فيه خطابات (فاضي).\n\nاختاري الملف: نقل-للسحابة-متابعة-اعمال-القسم.json من سطح المكتب.`); e.target.value = ""; return; }
+      e.target.value = "";
+      return cloudImport(got, keys, cfg, `الملف «${names}»`);
+    }
+    logAct("استيراد بيانات JSON", "", "", keys.map(k => FILE_LABEL[k]).join("، "));
+    applyStore(got); commit(...keys); toast(`تم استيراد ${keys.map(k=>FILE_LABEL[k]).join("، ")}`); renderDataPanel();
+  };
+}
+/* النقل للسحابة: يحفظ الكل في قاعدة البيانات، يتأكد منها، ثم يعيد تحميل الصفحة حتى تشتغل الإعدادات */
+async function cloudImport(got, keys, cfg, src){
+      if (!CL || !isSuper()) return false;
+      const nRc = (got.rc || []).length, nCo = (got.co || []).length;
+      if (!nRc && !nCo) { alert(`${src} ما فيه خطابات (فاضي).`); return false; }
       toast(`جاري رفع ${nRc} خطاب هيئة و${nCo} خطاب شركة…`);
       if (got.users) got.users = got.users.map(({hash, salt, pwAt, mustChange, ...u}) => u);
       logAct("نقل البيانات للنسخة الأونلاين", "", "", keys.map(k => FILE_LABEL[k]).join("، "));
@@ -2398,13 +2494,30 @@ function renderDataPanel(){
         catch(err) { saveError = "تعذّر التحقق من قاعدة البيانات: " + err.message; }
       }
       if (cfg && !saveError) { const {error} = await CL.sb.from("records").upsert({kind:"meta", rid:"config", data:cfg, updated_by:me.name}); if (error) saveError = "تعذّر حفظ الإعدادات: " + error.message; }
-      e.target.value = "";
-      if (saveError) { alert("ما اكتمل النقل:\n" + saveError); renderDataPanel(); return; }
-      alert(`تم نقل البيانات ✅\n${nRc} خطاب هيئة، ${nCo} خطاب شركة.\nالصفحة بتتحدث الحين.`); location.reload(); return;
-    }
-    logAct("استيراد بيانات JSON", "", "", keys.map(k => FILE_LABEL[k]).join("، "));
-    applyStore(got); commit(...keys); toast(`تم استيراد ${keys.map(k=>FILE_LABEL[k]).join("، ")}`); renderDataPanel();
-  };
+      if (saveError) { alert("ما اكتمل النقل:\n" + saveError); renderDataPanel(); return false; }
+      alert(`تم نقل البيانات ✅\n${nRc} خطاب هيئة، ${nCo} خطاب شركة.\nالصفحة بتتحدث الحين.`); setTimeout(() => location.reload(), 300); return true;
+}
+/* الدمج من النسخة المحلية: تفتح الرابط وترسل له البيانات مباشرة (بدون ملف ولا كلمة مرور)،
+   والرابط يطلب تأكيد المسؤول العام قبل الحفظ */
+if (window.CLOUD) {
+  let merging = false;
+  addEventListener("message", async ev => {
+    const m = ev.data;
+    if (!m || m.type !== "rcjy-merge" || !ev.source) return;
+    const reply = (state, text) => { try { ev.source.postMessage({type:"rcjy-merge-ack", state, text}, "*"); } catch(e) {} };
+    if (!me) { reply("wait", "سجلي الدخول في الرابط"); return; }
+    if (!isSuper()) { reply("error", "الدمج للمسؤول العام فقط"); return; }
+    if (merging) return;
+    merging = true; reply("got", "");
+    const got = {}, keys = [];
+    ["rc","co","fines","maint","stock","depts","users"].forEach(k => { if (Array.isArray(m.data && m.data[k])) { got[k] = m.data[k]; keys.push(k); } });
+    if (got.users) got.users = got.users.map(({hash, salt, pwAt, mustChange, ...u}) => u);
+    const nRc = (got.rc || []).length, nCo = (got.co || []).length;
+    if (!confirm(`وصلت بيانات من النسخة المحلية:\n${nRc} خطاب هيئة، ${nCo} خطاب شركة، ${(got.users || []).length} موظف.\n\nتدمجينها في الرابط الحين؟`)) { reply("error", "تم الإلغاء"); merging = false; return; }
+    const ok = await cloudImport(got, keys, m.data.config || null, "البيانات المرسلة");
+    reply(ok ? "done" : "error", ok ? `تم ✅ ${nRc} خطاب هيئة و${nCo} خطاب شركة` : (saveError || "ما اكتمل"));
+    merging = false;
+  });
 }
 
 /* ---------- entry and edit forms ---------- */
