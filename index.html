@@ -2380,16 +2380,27 @@ function renderDataPanel(){
     if (CL) {
       /* النقل للسحابة: يحفظ الكل في قاعدة البيانات ثم يعيد تحميل الصفحة حتى تشتغل الإعدادات */
       if (!isSuper()) return;
-      toast("جاري رفع البيانات لقاعدة البيانات…");
+      const nRc = (got.rc || []).length, nCo = (got.co || []).length;
+      const names = [...e.target.files].map(f => f.name).join("، ");
+      if (!nRc && !nCo) { alert(`الملف «${names}» ما فيه خطابات (فاضي).\n\nاختاري الملف: نقل-للسحابة-متابعة-اعمال-القسم.json من سطح المكتب.`); e.target.value = ""; return; }
+      toast(`جاري رفع ${nRc} خطاب هيئة و${nCo} خطاب شركة…`);
       if (got.users) got.users = got.users.map(({hash, salt, pwAt, mustChange, ...u}) => u);
       logAct("نقل البيانات للنسخة الأونلاين", "", "", keys.map(k => FILE_LABEL[k]).join("، "));
       applyStore(got); hydrateAll();
       if (cfg) cfg.CO_STORE_USERS && cfg.CO_STORE_USERS.forEach(n => { if (!CO_STORE_USERS.includes(n)) CO_STORE_USERS.push(n); });
       keys.forEach(k => pendingKeys.add(k)); pendingKeys.add("log");
       clearTimeout(saveTimer); await saveNow();
+      /* ننتظر لين يخلص أي حفظ شغال، ثم نتأكد من قاعدة البيانات نفسها قبل ما نقول تم */
+      for (let t = 0; t < 120 && (saving || pendingKeys.size); t++) { if (!saving && pendingKeys.size) await saveNow(); else await new Promise(r => setTimeout(r, 500)); }
+      if (!saveError) {
+        const cnt = async k => { const {count, error} = await CL.sb.from("records").select("rid", {count:"exact", head:true}).eq("kind", k); if (error) throw error; return count || 0; };
+        try { const [dRc, dCo] = [await cnt("rc"), await cnt("co")]; if (dRc < nRc || dCo < nCo) saveError = `وصل ${dRc} من ${nRc} خطاب هيئة و${dCo} من ${nCo} خطاب شركة فقط`; }
+        catch(err) { saveError = "تعذّر التحقق من قاعدة البيانات: " + err.message; }
+      }
       if (cfg && !saveError) { const {error} = await CL.sb.from("records").upsert({kind:"meta", rid:"config", data:cfg, updated_by:me.name}); if (error) saveError = "تعذّر حفظ الإعدادات: " + error.message; }
-      if (saveError) { toast(saveError); renderDataPanel(); return; }
-      toast("تم نقل البيانات. الصفحة بتتحدث الحين"); setTimeout(() => location.reload(), 1800); return;
+      e.target.value = "";
+      if (saveError) { alert("ما اكتمل النقل:\n" + saveError); renderDataPanel(); return; }
+      alert(`تم نقل البيانات ✅\n${nRc} خطاب هيئة، ${nCo} خطاب شركة.\nالصفحة بتتحدث الحين.`); location.reload(); return;
     }
     logAct("استيراد بيانات JSON", "", "", keys.map(k => FILE_LABEL[k]).join("، "));
     applyStore(got); commit(...keys); toast(`تم استيراد ${keys.map(k=>FILE_LABEL[k]).join("، ")}`); renderDataPanel();
