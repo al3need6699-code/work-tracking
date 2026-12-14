@@ -856,54 +856,53 @@ window.CLOUD_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
       <label for="cPw">كلمة المرور</label><input id="cPw" type="password" dir="ltr" autocomplete="current-password">
       <span class="err" id="cErr"${msg ? "" : " hidden"}>${escC(msg || "")}</span>
       <button type="submit" class="cta">دخول</button>
-      <button type="button" class="ghost" id="cToAct" style="justify-content:center;height:44px">أول مرة؟ تفعيل الحساب بكود التفعيل</button>
-      <small>نسيت كلمة المرور؟ اطلب كود تفعيل جديد من مسؤول المنصة.</small></form>`);
+      <small>أول دخول؟ ادخل ببريدك وكلمة المرور المؤقتة اللي أعطاك إياها مسؤول المنصة، وبعدها تختار كلمة مرور جديدة.<br>نسيت كلمة المرور؟ اطلب من مسؤول المنصة يرجّعها لكلمة المرور المؤقتة.</small></form>`);
     try { const l = localStorage.getItem("rcjy-cloud-last"); if (l) $c("#cEmail").value = l; } catch(e) {}
     ($c("#cEmail").value ? $c("#cPw") : $c("#cEmail")).focus();
-    $c("#cToAct").onclick = () => showActivate();
     $c("#loginForm").onsubmit = async e => {
       e.preventDefault();
       const em = $c("#cEmail").value.trim().toLowerCase(), pw = $c("#cPw").value, er = $c("#cErr");
       const btn = e.target.querySelector(".cta"); btn.disabled = true; er.hidden = true;
-      const {error} = await sb.auth.signInWithPassword({email:em, password:pw});
-      btn.disabled = false;
-      if (error) { er.textContent = AR_ERR(error.message); er.hidden = false; return; }
+      const fail = t => { er.textContent = t; er.hidden = false; btn.disabled = false; };
+      let {error} = await sb.auth.signInWithPassword({email:em, password:pw});
+      /* أول دخول بكلمة المرور المؤقتة: ننشئ الحساب ونربطه بالموظف، وبعدها لازم يغيّرها */
+      if (error && /Invalid login/i.test(error.message) && /^\S+@\S+\.\S+$/.test(em) && pw.length >= 6) {
+        const r = await sb.auth.signUp({email:em, password:pw, options:{data:{must_change:true}}});
+        if (r.error) return fail(/already registered|already exists/i.test(r.error.message) ? AR_ERR("Invalid login") : AR_ERR(r.error.message));
+        if (!r.data.session) return fail(AR_ERR("Email not confirmed"));
+        const c = await sb.rpc("claim_account", {p_code:pw});
+        if (c.error) { await sb.rpc("drop_unclaimed_self"); await sb.auth.signOut(); return fail(AR_ERR("Invalid login")); }
+        error = null;
+      }
+      if (error) return fail(AR_ERR(error.message));
       try { localStorage.setItem("rcjy-cloud-last", em); } catch(e) {}
       C.fresh = true; boot();
     };
   }
 
-  function showActivate(msg){
-    shell(`<form id="pwForm" novalidate>
-      <div class="warn ok" style="margin:0 0 6px">اكتب بريدك وكود التفعيل اللي وصلك من مسؤول المنصة، واختر كلمة مرور جديدة.</div>
-      <label for="aEmail">البريد الإلكتروني</label><input id="aEmail" type="email" dir="ltr" autocomplete="username">
-      <label for="aCode">كود التفعيل</label><input id="aCode" inputmode="numeric" dir="ltr" maxlength="6" autocomplete="one-time-code">
-      <label for="aPw">كلمة المرور الجديدة</label><input id="aPw" type="password" dir="ltr" autocomplete="new-password">
-      <label for="aPw2">تأكيد كلمة المرور</label><input id="aPw2" type="password" dir="ltr" autocomplete="new-password">
-      <span class="err" id="aErr"${msg ? "" : " hidden"}>${escC(msg || "")}</span>
-      <button type="submit" class="cta">تفعيل الحساب</button>
-      <button type="button" class="ghost" id="aBack">رجوع لتسجيل الدخول</button>
-      <small>كلمة المرور ٨ خانات على الأقل.</small></form>`);
-    $c("#aEmail").focus();
-    $c("#aBack").onclick = () => showLogin();
-    $c("#pwForm").onsubmit = async e => {
+  /* تغيير كلمة المرور المؤقتة إجباري قبل الدخول */
+  function showForceChange(user){
+    shell(`<form id="fcForm" novalidate>
+      <div class="warn ok" style="margin:0 0 6px">أهلاً، اختر كلمة مرور جديدة بدل كلمة المرور المؤقتة قبل الدخول.</div>
+      <label for="fcPw">كلمة المرور الجديدة</label><input id="fcPw" type="password" dir="ltr" autocomplete="new-password">
+      <label for="fcPw2">تأكيد كلمة المرور</label><input id="fcPw2" type="password" dir="ltr" autocomplete="new-password">
+      <span class="err" id="fcErr" hidden></span>
+      <button type="submit" class="cta">حفظ والدخول</button>
+      <button type="button" class="ghost" id="fcOut">تسجيل الخروج</button>
+      <small>٨ خانات على الأقل، ولا تكون نفس كلمة المرور المؤقتة.</small></form>`);
+    $c("#fcPw").focus();
+    $c("#fcOut").onclick = async () => { await sb.auth.signOut(); showLogin(); };
+    $c("#fcForm").onsubmit = async e => {
       e.preventDefault();
-      const em = $c("#aEmail").value.trim().toLowerCase(), code = $c("#aCode").value.trim(), pw = $c("#aPw").value, er = $c("#aErr");
+      const a = $c("#fcPw").value, er = $c("#fcErr"), btn = e.target.querySelector(".cta");
       const fail = t => { er.textContent = t; er.hidden = false; btn.disabled = false; };
-      const btn = e.target.querySelector(".cta"); er.hidden = true;
-      if (!/^\S+@\S+\.\S+$/.test(em)) return fail("اكتب البريد الإلكتروني صحيح");
-      if (!/^\d{6}$/.test(code)) return fail("كود التفعيل ٦ أرقام");
-      if (pw.length < 8) return fail("كلمة المرور ٨ خانات على الأقل");
-      if (pw !== $c("#aPw2").value) return fail("كلمتا المرور غير متطابقتين");
+      if (a.length < 8) return fail("كلمة المرور ٨ خانات على الأقل");
+      if (/^(\d)\1+$|^0?123456(78)?$/.test(a)) return fail("اختر كلمة مرور غير المؤقتة");
+      if (a !== $c("#fcPw2").value) return fail("كلمتا المرور غير متطابقتين");
       btn.disabled = true;
-      let r = await sb.auth.signUp({email:em, password:pw});
-      if (r.error && /already registered|already exists/i.test(r.error.message)) r = await sb.auth.signInWithPassword({email:em, password:pw});
-      if (r.error) return fail(AR_ERR(r.error.message));
-      if (!r.data.session) return fail(AR_ERR("Email not confirmed"));
-      const {error} = await sb.rpc("claim_account", {p_code:code});
-      if (error) { await sb.auth.signOut(); return fail(AR_ERR(error.message)); }
-      try { localStorage.setItem("rcjy-cloud-last", em); } catch(e) {}
-      C.fresh = true; boot();
+      const r = await sb.auth.updateUser({password:a, data:{must_change:false}});
+      if (r.error) return fail(/same|different/i.test(r.error.message) ? "اختر كلمة مرور غير المؤقتة" : AR_ERR(r.error.message));
+      C.pwChanged = true; boot();
     };
   }
 
@@ -934,7 +933,8 @@ window.CLOUD_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
       const {data:{user}} = await sb.auth.getUser();
       if (!user) return showLogin();
       const {data:me} = await sb.from("profiles").select("*").eq("user_id", user.id).maybeSingle();
-      if (!me) { await sb.auth.signOut(); return showLogin("هذا الحساب غير مفعّل في المنصة. فعّله بكود التفعيل من مسؤول المنصة."); }
+      if (!me) { await sb.rpc("drop_unclaimed_self"); await sb.auth.signOut(); return showLogin("هذا الحساب غير مفعّل في المنصة. راجع مسؤول المنصة."); }
+      if (user.user_metadata && user.user_metadata.must_change) return showForceChange(user);
       C.me = me;
       const [rows, profs] = await Promise.all([C.fetchRows(), sb.from("profiles").select("name,email,role,dept,co_access,user_id")]);
       C.profiles = profs.data || [];
@@ -3103,12 +3103,12 @@ function renderAdmin(){
       ${adminFocus ? `<p class="muted" style="margin:0 0 8px">عرض: ${esc(deptName(adminFocus) !== "—" ? deptName(adminFocus) : adminFocus)} · <a href="#" id="clrFocus">عرض الكل</a></p>` : ""}
       <div class="utable"><div class="uh"><span>الموظف</span><span>الدور</span><span>القسم</span><span>البريد</span><span></span></div>
       ${list.map(u => { const i = store.users.indexOf(u); const st = !CL ? (u.hash && !u.mustChange ? "غيّر كلمة المرور" : "كلمة المرور المؤقتة")
-          : CL.invites[u.name] ? `كود التفعيل: <b dir="ltr" class="num">${esc(CL.invites[u.name])}</b>` : !u.email ? "يحتاج بريد للدخول" : u.hash ? "الحساب مفعّل" : "جاري إنشاء كود التفعيل…";
+          : !u.email ? "يحتاج بريد للدخول" : CL.invites[u.name] ? `لم يدخل بعد · كلمة المرور المؤقتة: <b dir="ltr" class="num">${esc(CL.invites[u.name])}</b>` : u.hash ? "الحساب مفعّل" : "جاري التجهيز…";
         return `<div class="ur"><span><b>${esc(u.name)}</b><small>${st}</small></span>
         <select data-ur="${i}" aria-label="الدور">${roleOpts(u.role, true)}</select>
         <select data-ud="${i}" aria-label="القسم">${deptOpts(u.dept || DEPT0)}</select>
         <input data-ue="${i}" type="email" dir="ltr" value="${esc(u.email || "")}" placeholder="بدون بريد" aria-label="البريد">
-        <span class="ua"><button type="button" class="ghost sm" data-ureset="${i}" title="${CL ? "كود تفعيل جديد (نسي كلمة المرور)" : "إرجاع كلمة المرور إلى 123456"}"><i data-lucide="rotate-ccw"></i></button><button type="button" class="ghost sm danger" data-udel="${i}" title="حذف المستخدم"><i data-lucide="trash-2"></i></button></span></div>`; }).join("") || `<p class="empty">لا يوجد موظفون.</p>`}</div>`;
+        <span class="ua"><button type="button" class="ghost sm" data-ureset="${i}" title="إرجاع كلمة المرور إلى المؤقتة 123456 (نسي كلمة المرور)"><i data-lucide="rotate-ccw"></i></button><button type="button" class="ghost sm danger" data-udel="${i}" title="حذف المستخدم"><i data-lucide="trash-2"></i></button></span></div>`; }).join("") || `<p class="empty">لا يوجد موظفون.</p>`}</div>`;
   }
   $("#adminBox").innerHTML = tabs + body; icons();
   document.querySelectorAll("[data-at]").forEach(b => b.onclick = () => { adminTab = b.dataset.at; adminFocus = ""; renderAdmin(); });
@@ -3170,7 +3170,7 @@ function renderAdmin(){
       if (!CL) return resetLocal(u);
       const {data:c, error} = await CL.sb.rpc("reset_account", {p_name:u.name});
       if (error) { toast("تعذّر: " + (error.message === "not_found" ? "احفظي الموظف أول" : error.message)); return; }
-      CL.invites[u.name] = c; u.hash = ""; logAct("كود تفعيل جديد", "users", u.name); renderAdmin(); toast(`كود التفعيل الجديد لـ ${u.name}: ${c}`);
+      CL.invites[u.name] = c; u.hash = ""; logAct("إعادة تعيين كلمة المرور", "users", u.name); renderAdmin(); toast(`رجعت كلمة مرور ${u.name} إلى المؤقتة: ${c}`);
     });
     const resetLocal = u => { u.hash = ""; u.salt = ""; u.mustChange = true; u.pwAt = new Date().toISOString(); logAct("إعادة تعيين كلمة المرور", "users", u.name); commit("users"); toast(`رجعت كلمة مرور ${u.name} إلى 123456`); };
     document.querySelectorAll("[data-udel]").forEach(b => b.onclick = () => {
