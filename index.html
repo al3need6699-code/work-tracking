@@ -46,9 +46,7 @@ svg.lucide{width:18px;height:18px;stroke-width:1.8;flex:none}
 .brandbar{padding:6px 14px 4px 28px;align-items:flex-start}
 [dir="ltr"] .brandbar{padding:6px 28px 4px 14px}
 .brandbar .topacts{margin-top:14px!important}
-.bellemo{font-size:19px;line-height:1}
-.topacts .topbtn{height:42px;border-radius:12px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;font-weight:700}
-.topacts .pref.themebtn{width:auto;min-width:42px;padding:0 12px;display:inline-flex;gap:6px;font-size:12.5px}
+.bellemo{font-size:19px;line-height:1}.topacts .pref.themebtn{width:auto;min-width:42px;padding:0 12px;display:inline-flex;gap:6px;font-size:12.5px}
 .nav{position:relative;display:flex;flex-direction:column;gap:4px}
 .nav a{position:relative;z-index:1;display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;color:var(--muted);text-decoration:none;font-weight:500;transition:color .3s var(--ease)}
 .nav a:hover{color:var(--ink)}
@@ -632,7 +630,6 @@ body.locked{overflow:hidden}
   <div class="topacts">
     <label class="search"><i data-lucide="search"></i><input id="q" type="search" placeholder="ابحث برقم الخطاب أو عنوانه" aria-label="بحث"></label>
     <span class="prefs" id="topPrefs"></span>
-    <button class="ghost topbtn" type="button" id="topPwBtn" title="تغيير كلمة المرور"><i data-lucide="key-round"></i>تغيير كلمة المرور</button>
     <button class="datachip warn" type="button" id="dataChip"><i data-lucide="folder-open"></i><span>اختاري مجلد البيانات</span></button>
     <button class="cta" type="button" id="addBtn"><i data-lucide="file-plus-2"></i>إدخال جديد</button>
     <a class="iconbtn bellbtn" href="#alerts" aria-label="التنبيهات" title="التنبيهات"><span class="ring" style="display:grid"><span class="bellemo" aria-hidden="true">🔔</span></span><span class="dot num" id="bellCount">0</span></a>
@@ -2084,6 +2081,7 @@ function applyStore(obj){
   if (Array.isArray(obj.log)) store.log = mergeLog(store.log, obj.log);
   if (Array.isArray(obj.rc)) importRcOnce(obj.log);
   if (Array.isArray(obj.co)) importCoOnce(obj.log);
+  if (Array.isArray(obj.fines)) importFinesOnce(obj.log);
 }
 /* دمج السجل بالمعرّف حتى لا تضيع عمليات موظف آخر حفظ في نفس الوقت */
 function mergeLog(a, b){
@@ -2794,6 +2792,21 @@ function importCoOnce(srcLog){
   if (!store.log.some(e => e && e.id === CO_IMPORT_ID)) store.log.unshift({id:CO_IMPORT_ID, at:new Date().toISOString(), user:OWNER, role:"super", dept:DEPT0, action:"تحديث خطابات الشركة من ملفي العقدين", sec:"co", target:"", detail:`${CO_DATA.letters.length} خطاب`, notes:[]});
   pendingKeys.add("log");
 }
+/* تحديث الغرامات المصدرة من ملفي الغرامات (14 ديسمبر 2026) لمرة وحدة: يضيف الجديد ويكمل المبلغ ورد المقاول، ولا يحذف شي */
+const FINES_IMPORT_ID = "fines-import-2026-12-14";
+function importFinesOnce(srcLog){
+  if (CL) return;
+  if ((Array.isArray(srcLog) ? srcLog : store.log).some(e => e && e.id === FINES_IMPORT_ID)) return;
+  let ch = false;
+  CO_DATA.fines.forEach(x => {
+    const r = x.no && store.fines.find(y => y.contract === x.contract && String(y.no) === String(x.no));
+    if (!r) { if (x.no) { store.fines.push({contract:x.contract, no:x.no, title:x.title, date:x.date, amount:x.amount||"", reply:x.reply||""}); ch = true; } return; }
+    ["title","date","amount","reply"].forEach(k => { if (x[k] && r[k] !== x[k]) { r[k] = x[k]; ch = true; } });
+  });
+  if (ch) pendingKeys.add("fines");
+  if (!store.log.some(e => e && e.id === FINES_IMPORT_ID)) store.log.unshift({id:FINES_IMPORT_ID, at:new Date().toISOString(), user:OWNER, role:"super", dept:DEPT0, action:"تحديث الغرامات المصدرة من ملفي الغرامات", sec:"fines", target:"", detail:`${CO_DATA.fines.length} غرامة`, notes:[]});
+  pendingKeys.add("log");
+}
 const RC_IMPORT_ID = "rc-import-2026-12-14";
 function importRcOnce(srcLog){
   if (CL) return;
@@ -2964,9 +2977,7 @@ function showReminders(){
   });
 }
 $("#logoutBtn").onclick = () => { closeModal(); if (me) logAct("تسجيل خروج", "auth"); showLogin(); };
-$("#pwBtn").onclick = () => { if (me) showChangePw(false); };
-$("#topPwBtn").onclick = () => { if (me) showChangePw(false); };
-$("#usersBtn").onclick = () => { if (canManage()) { adminTab = "users"; go("admin"); } };
+$("#pwBtn").onclick = () => { if (me) showChangePw(false); };$("#usersBtn").onclick = () => { if (canManage()) { adminTab = "users"; go("admin"); } };
 
 /* ================= سجل العمليات (يراه المسؤول العام فقط) ================= */
 const SEC_LABEL = {rc:"خطابات الهيئة", co:"خطابات الشركة", fines:"غرامات الشركة", maint:"طلبات الصيانة", stock:"المستودعات", users:"المستخدمون", depts:"الأقسام", auth:"الدخول", share:"القرص المشترك"};
