@@ -1553,8 +1553,15 @@ function renderList(){
     if (coTab==="fines"){ renderFines(); return; }
     $("#head").innerHTML = "<span>عنوان الخطاب</span><span>العقد</span><span>أيام العمل</span><span>الحالة</span>";
   }
-  const rows = data[sec].map((l,i)=>({l,i})).filter(({l}) => (sec==="rc" ? ((rcFilter==="all" || l.status===rcFilter) && inEmp(l)) : (inContract(l) && (coFilter==="all" || coKey(l)===coFilter))) && (!q || l.title.includes(q) || l.id.includes(q) || l.from.includes(q) || l.emp.includes(q)));
-  $("#rows").innerHTML = rows.length ? rows.map(({l,i},k) => {
+  const rows0 = data[sec].map((l,i)=>({l,i})).filter(({l}) => (sec==="rc" ? ((rcFilter==="all" || l.status===rcFilter) && inEmp(l)) : (inContract(l) && (coFilter==="all" || coKey(l)===coFilter))) && (!q || l.title.includes(q) || l.id.includes(q) || l.from.includes(q) || l.emp.includes(q)));
+  /* خطابات الهيئة مع «كل الموظفين»: كل موظف عنوان، وتحته معاملاته (المعاملة المشتركة تطلع تحت كل مكلف) */
+  const grouped = sec === "rc" && rcEmp === "all" && !ownOnly();
+  const rows = grouped ? empNames.flatMap(n => { const g = rows0.filter(({l}) => l.assignees.some(a => a.name === n)); return g.length ? [{grp:n, n:g.length, late:g.filter(({l}) => l.status === "late").length}, ...g] : []; }) : rows0;
+  $("#rows").innerHTML = rows.length ? rows.map((r,k) => {
+    if (r.grp) return `<div class="grp" style="display:flex;align-items:center;gap:10px;padding:14px 14px 8px;margin-top:6px;border-bottom:2px solid var(--line);position:sticky;top:0;background:var(--soft);z-index:1">
+      <span class="av" style="width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--blue);color:#fff;font-size:12px">${esc(initials(r.grp))}</span>
+      <strong style="font-size:15px;color:var(--ink)">${esc(r.grp)}</strong><span class="num" style="color:var(--muted)">${toAr(r.n)} معاملة${r.late ? ` · <b class="lt">${toAr(r.late)} متأخرة</b>` : ""}</span></div>`;
+    const {l, i} = r;
     const st = sec === "rc" ? {cls:"s-"+l.status, label:statusLabel[l.status]} : coState(l);
     const third = sec === "rc" ? l.due : l.days==null ? "—" : `${toAr(l.days)} يوم`;
     return `<button class="item reveal" style="animation-delay:${Math.min(k,12)*.04}s" data-i="${i}" aria-current="${i===sel[sec]}">
@@ -1695,7 +1702,7 @@ function mailTable(rows){
 function mailHtml(greet, intro, rows, outro){
   const P = "margin:0 0 10px;color:#1B2440;font-size:13.5px";
   return `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#ffffff;color:#1B2440;text-align:right">
-    <p style="${P};font-weight:bold">${esc(greet)}</p><p style="${P}">السلام عليكم ورحمة الله وبركاته،</p><p style="${P}">${esc(intro)}</p>
+    <p style="${P};font-weight:bold">${esc(greet)}</p><p style="${P}">السلام عليكم ورحمة الله وبركاته،</p><p style="${P};font-weight:bold;margin-top:6px">${esc(intro)}</p>
     ${typeof rows === "string" ? rows : mailTable(rows)}<p style="${P};margin-top:14px">${esc(outro)}</p><p style="${P}">مع التحية،<br><b>${esc(meName())}</b></p></div>`;
 }
 /* ينسخ الرسالة بالجدول، وتلصقينها في Outlook بـ Ctrl+V */
@@ -1739,8 +1746,9 @@ function showMailTip(fname, to, subject, miss){
   const b = $("#mailTipOk"); if (b) b.onclick = closeModal;
   const p = $("#mailTipPaste"); if (p) p.onclick = () => { const a = document.createElement("a"); a.href = `mailto:${to.join(";")}?subject=${encodeURIComponent(subject)}`; document.body.appendChild(a); a.click(); a.remove(); };
 }
+/* موضوع الرسالة = عنوان المعاملة */
 function mailParts(l, names){
-  return {subject: `تذكير بمعاملة رقم ${l.id}`};
+  return {subject: String(l.title || `معاملة رقم ${l.id}`).replace(/\s+/g, " ").trim()};
 }
 function openMail(l, names){
   names = names.filter(n => { const a = l.assignees.find(x => x.name === n); return a && isOpenAsg(a); });
@@ -1748,16 +1756,16 @@ function openMail(l, names){
   const one = names.length === 1;
   const rows = names.map(n => ({l, a:l.assignees.find(x => x.name === n)}));
   const html = mailHtml(one ? `الأستاذ/ ${names[0]}      المحترم` : `الزملاء الكرام: ${names.join("، ")}      المحترمين`,
-    "نود تذكيركم بالمعاملة التالية التي لم يتم الرد عليها بعد:", one ? rows : [rows[0]], `نأمل إعداد الرد والإفادة بما تم قبل ${l.effLabel}.`);
+    "نفيدكم بأنه لم يصلنا ردكم على الخطاب:", one ? rows : [rows[0]], `نأمل إعداد الرد والإفادة بما تم قبل ${l.effLabel}.`);
   sendMail(names, mailParts(l, names).subject, html, l.raw, `إلى: ${names.join("، ")}`);
 }
 /* تذكير شامل: كل الخطابات المعلقة على الموظف في جدول واحد */
 function openMailPending(name){
   const rows = pendingOf(name);
   if (!rows.length) { toast(`ما على ${name} خطابات معلقة، كل خطاباته تم الرد عليها`); return; }
-  const html = mailHtml(`الأستاذ/ ${name}      المحترم`, `نود تذكيركم بالمعاملات المحالة إليكم التي لم يتم الرد عليها بعد (${toAr(rows.length)}):`, rows,
+  const html = mailHtml(`الأستاذ/ ${name}      المحترم`, rows.length === 1 ? "نفيدكم بأنه لم يصلنا ردكم على الخطاب:" : `نفيدكم بأنه لم يصلنا ردكم على الخطابات التالية (${toAr(rows.length)}):`, rows,
     "نأمل إعداد الرد والإفادة بما تم قبل تاريخ الاستحقاق لكل معاملة.");
-  sendMail([name], `تذكير: معاملات لم يتم الرد عليها (${toAr(rows.length)})`, html, null, `تذكير شامل إلى: ${name} · ${toAr(rows.length)} خطاب`);
+  sendMail([name], rows.length === 1 ? mailParts(rows[0].l).subject : `معاملات لم يصلنا الرد عليها (${toAr(rows.length)})`, html, null, `تذكير شامل إلى: ${name} · ${toAr(rows.length)} خطاب`);
 }
 function mailBox(l){
   const open = l.assignees.filter(isOpenAsg), names = open.map(a => a.name);
