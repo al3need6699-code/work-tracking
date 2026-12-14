@@ -857,7 +857,7 @@ window.CLOUD_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
       <span class="err" id="cErr"${msg ? "" : " hidden"}>${escC(msg || "")}</span>
       <button type="submit" class="cta">دخول</button>
       <button type="button" class="ghost" id="cToAct" style="justify-content:center;height:44px">أول مرة؟ تفعيل الحساب بكود التفعيل</button>
-      <small>نسيتي كلمة المرور؟ اطلبي كود تفعيل جديد من مسؤول المنصة.</small></form>`);
+      <small>نسيت كلمة المرور؟ اطلب كود تفعيل جديد من مسؤول المنصة.</small></form>`);
     try { const l = localStorage.getItem("rcjy-cloud-last"); if (l) $c("#cEmail").value = l; } catch(e) {}
     ($c("#cEmail").value ? $c("#cPw") : $c("#cEmail")).focus();
     $c("#cToAct").onclick = () => showActivate();
@@ -934,7 +934,7 @@ window.CLOUD_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
       const {data:{user}} = await sb.auth.getUser();
       if (!user) return showLogin();
       const {data:me} = await sb.from("profiles").select("*").eq("user_id", user.id).maybeSingle();
-      if (!me) { await sb.auth.signOut(); return showLogin("هذا الحساب غير مفعّل في المنصة. فعّليه بكود التفعيل من مسؤول المنصة."); }
+      if (!me) { await sb.auth.signOut(); return showLogin("هذا الحساب غير مفعّل في المنصة. فعّله بكود التفعيل من مسؤول المنصة."); }
       C.me = me;
       const [rows, profs] = await Promise.all([C.fetchRows(), sb.from("profiles").select("name,email,role,dept,co_access,user_id")]);
       C.profiles = profs.data || [];
