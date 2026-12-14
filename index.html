@@ -2485,13 +2485,17 @@ function renderDataPanel(){
 /* النقل للسحابة: يحفظ الكل في قاعدة البيانات، يتأكد منها، ثم يعيد تحميل الصفحة حتى تشتغل الإعدادات */
 async function cloudImport(got, keys, cfg, src){
       if (!CL || !isSuper()) return false;
+      /* ملفات PowerShell القديمة تحفظ القوائم بشكل {value:[...], Count:n}: نرجعها قوائم */
+      const unwrap = v => v && !Array.isArray(v) && typeof v === "object" && Array.isArray(v.value) ? v.value : v;
+      Object.keys(got).forEach(k => got[k] = unwrap(got[k]));
+      if (cfg) Object.keys(cfg).forEach(k => cfg[k] = unwrap(cfg[k]));
       const nRc = (got.rc || []).length, nCo = (got.co || []).length;
       if (!nRc && !nCo) { alert(`${src} ما فيه خطابات (فاضي).`); return false; }
       toast(`جاري رفع ${nRc} خطاب هيئة و${nCo} خطاب شركة…`);
       if (got.users) got.users = got.users.map(({hash, salt, pwAt, mustChange, ...u}) => u);
       logAct("نقل البيانات للنسخة الأونلاين", "", "", keys.map(k => FILE_LABEL[k]).join("، "));
       applyStore(got); hydrateAll();
-      if (cfg) cfg.CO_STORE_USERS && cfg.CO_STORE_USERS.forEach(n => { if (!CO_STORE_USERS.includes(n)) CO_STORE_USERS.push(n); });
+      if (cfg && Array.isArray(cfg.CO_STORE_USERS)) cfg.CO_STORE_USERS.forEach(n => { if (!CO_STORE_USERS.includes(n)) CO_STORE_USERS.push(n); });
       keys.forEach(k => pendingKeys.add(k)); pendingKeys.add("log");
       clearTimeout(saveTimer); await saveNow();
       /* ننتظر لين يخلص أي حفظ شغال، ثم نتأكد من قاعدة البيانات نفسها قبل ما نقول تم */
