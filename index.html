@@ -2782,7 +2782,7 @@ function importCoOnce(srcLog){
   if (!store.log.some(e => e && e.id === CO_IMPORT_ID)) store.log.unshift({id:CO_IMPORT_ID, at:new Date().toISOString(), user:OWNER, role:"super", dept:DEPT0, action:"تحديث خطابات الشركة من ملفي العقدين", sec:"co", target:"", detail:`${CO_DATA.letters.length} خطاب`, notes:[]});
   pendingKeys.add("log");
 }
-const RC_IMPORT_ID = "rc-import-2026-12-07";
+const RC_IMPORT_ID = "rc-import-2026-12-14";
 function importRcOnce(srcLog){
   if (CL) return;
   /* نعتمد على سجل البيانات اللي انفتحت للتو: إذا فيها العلامة فالاستيراد تم عليها من قبل */
