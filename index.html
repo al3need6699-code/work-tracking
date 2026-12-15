@@ -826,6 +826,22 @@ window.CLOUD_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
 /* ================= النسخة الأونلاين: تسجيل الدخول وتحميل البيانات من Supabase =================
    هذا الملف يشتغل قبل كود المنصة: يسجّل الدخول، يجيب البيانات المسموحة لهذا الموظف فقط،
    وبعدها يشغّل كود المنصة (appMain). ما فيه أي بيانات حقيقية. */
+/* أي خطأ يوقف الصفحة يطلع على الشاشة بدل صفحة بيضاء */
+(function(){
+  let shown = false;
+  const show = (msg, where) => {
+    if (shown || !document.body) return; shown = true;
+    const d = document.createElement("div");
+    d.setAttribute("dir", "rtl");
+    d.style.cssText = "position:fixed;inset:auto 16px 16px 16px;z-index:99999;background:#fff4f4;color:#7a1020;border:1px solid #f0b4bc;border-radius:14px;padding:14px 16px;font:14px/1.7 system-ui,Tahoma,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.18)";
+    d.innerHTML = '<b>صار خطأ في الصفحة.</b> صوّري هذي الرسالة وأرسليها للدعم:<div dir="ltr" style="font:12px/1.5 Consolas,monospace;background:#fff;border-radius:8px;padding:8px;margin:8px 0;white-space:pre-wrap;word-break:break-all"></div><button type="button" style="font:inherit;padding:6px 14px;border-radius:10px;border:1px solid #c33;background:#fff;color:#a01b2e;cursor:pointer">تحديث الصفحة</button>';
+    d.querySelector("div").textContent = String(msg || "خطأ غير معروف").slice(0, 600) + (where ? "\n@ " + where : "");
+    d.querySelector("button").onclick = () => location.reload();
+    document.body.appendChild(d);
+  };
+  addEventListener("error", e => show(e.message, e.filename ? (e.filename.split("/").pop() + ":" + e.lineno) : ""));
+  addEventListener("unhandledrejection", e => show(e.reason && (e.reason.message || e.reason), ""));
+})();
 (function(){
   const $c = s => document.querySelector(s);
   const escC = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
