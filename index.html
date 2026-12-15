@@ -1744,6 +1744,27 @@ function mailTable(rows){
     return `<tr style="background:${bg}">${cells.map((c, k) => `<td style="${MAIL_TD}${k === 2 ? ";min-width:240px" : k === 3 ? ";min-width:150px" : (k === 1 || (k >= 5 && k <= (hasAdm ? 8 : 7))) ? ";white-space:nowrap" : ""}">${c}</td>`).join("")}</tr>`; }).join("");
   return `<table dir="rtl" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Tahoma,Arial,sans-serif;background:#ffffff"><thead><tr>${head.map(h => `<th style="${MAIL_TH}">${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
 }
+/* معاملة وحدة: جدول عمودي فيه كل محتويات المعاملة (البيان | القيمة) */
+function mailDetailTable(l, names){
+  const asg = l.assignees.filter(a => names.includes(a.name));
+  const s = asg.length === 1 ? asgState(l, asg[0]) : {txt:statusLabel[l.status] || "—", col:l.status === "late" ? "#B42318" : l.status === "soon" ? "#B54708" : "#1B2440"};
+  const notes = (l.comments || []).filter(c => c.owner && (!c.to || names.includes(c.to))).map(c => `${c.who} (${c.when}): ${c.text}`);
+  const rows = [
+    ["رقم المعاملة", esc(l.id)],
+    ["الموضوع", `<b>${esc(l.title)}</b>`],
+    ["جهة الوارد", esc(l.from || "—")],
+    ["القسم المسؤول", esc(l.raw.section || "السكنية")],
+    ["الموظف المكلف", esc(l.assignees.map(a => a.name).join("، ") || "—")],
+    ["تاريخ الإحالة", esc(l.date || "—")],
+    ["تاريخ الاستحقاق من الجهة", esc(l.due || "—")],
+    ["تاريخ الاستحقاق من الإدارة", esc(l.adminDue || "لم يُحدد")],
+    ["الحالة", `<b style="color:${s.col}">${esc(s.txt)}</b>`],
+    ["جدولة العمل", asg.filter(a => a.note).map(a => esc(asg.length > 1 ? `${a.name}: ${a.note}` : a.note)).join("<br>") || "—"],
+    ...(notes.length ? [["ملاحظات المسؤول", notes.map(esc).join("<br>")]] : [])
+  ];
+  return `<table dir="rtl" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Tahoma,Arial,sans-serif;background:#ffffff;min-width:520px;max-width:760px">${rows.map(([k, v], i) =>
+    `<tr><th style="${MAIL_TH};width:190px">${k}</th><td style="${MAIL_TD};background:${i % 2 ? "#F4F6FB" : "#FFFFFF"}">${v}</td></tr>`).join("")}</table>`;
+}
 function mailHtml(greet, intro, rows, outro){
   const P = "margin:0 0 10px;color:#1B2440;font-size:13.5px";
   return `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#ffffff;color:#1B2440;text-align:right">
@@ -1799,16 +1820,15 @@ function openMail(l, names){
   names = names.filter(n => { const a = l.assignees.find(x => x.name === n); return a && isOpenAsg(a); });
   if (!names.length) { toast("الخطاب تم الرد عليه أو مغلق، ما يحتاج تذكير"); return; }
   const one = names.length === 1;
-  const rows = names.map(n => ({l, a:l.assignees.find(x => x.name === n)}));
   const html = mailHtml(one ? `الأستاذ/ ${names[0]}      المحترم` : `الزملاء الكرام: ${names.join("، ")}      المحترمين`,
-    "نفيدكم بأنه لم يصلنا ردكم على الخطاب:", one ? rows : [rows[0]], `نأمل إعداد الرد والإفادة بما تم قبل ${l.effLabel}.`);
+    "نفيدكم بأنه لم يصلنا ردكم على المعاملة:", mailDetailTable(l, names), `نأمل إعداد الرد والإفادة بما تم قبل ${l.effLabel}.`);
   sendMail(names, mailParts(l, names).subject, html, l.raw, `إلى: ${names.join("، ")}`);
 }
 /* تذكير شامل: كل الخطابات المعلقة على الموظف في جدول واحد */
 function openMailPending(name){
   const rows = pendingOf(name);
   if (!rows.length) { toast(`ما على ${name} خطابات معلقة، كل خطاباته تم الرد عليها`); return; }
-  const html = mailHtml(`الأستاذ/ ${name}      المحترم`, rows.length === 1 ? "نفيدكم بأنه لم يصلنا ردكم على الخطاب:" : `نفيدكم بأنه لم يصلنا ردكم على الخطابات التالية (${toAr(rows.length)}):`, rows,
+  const html = mailHtml(`الأستاذ/ ${name}      المحترم`, rows.length === 1 ? "نفيدكم بأنه لم يصلنا ردكم على المعاملة:" : `نفيدكم بأنه لم يصلنا ردكم على المعاملات التالية (${toAr(rows.length)}):`, rows.length === 1 ? mailDetailTable(rows[0].l, [name]) : rows,
     "نأمل إعداد الرد والإفادة بما تم قبل تاريخ الاستحقاق لكل معاملة.");
   sendMail([name], rows.length === 1 ? mailParts(rows[0].l).subject : `معاملات لم يصلنا الرد عليها (${toAr(rows.length)})`, html, null, `تذكير شامل إلى: ${name} · ${toAr(rows.length)} خطاب`);
 }
