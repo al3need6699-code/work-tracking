@@ -970,7 +970,7 @@ window.CLOUD_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
   function defineData(cfg){
     const def = (k, v) => { window[k] = cfg[k] != null ? cfg[k] : v; };
     def("NAMES_EN", {}); def("DATA_EN", {}); def("CONTRACTS", {}); def("COMPANY", "الشركة");
-    def("ALL_EMPS", []); def("CO_STORE_USERS", []); def("EMP_MAIL", {}); def("COMPANY_EN", {});
+    def("ALL_EMPS", []); def("CO_STORE_USERS", []); def("CO_USER_CONTRACT", {}); def("EMP_MAIL", {}); def("COMPANY_EN", {});
     def("OWNER", C.me.role === "super" ? C.me.name : ""); def("CHIEF", ""); def("OWNER_MAIL", C.me.role === "super" ? C.me.email : "");
     window.RC_DATA = []; window.CO_DATA = {letters:[], fines:[]};   /* الاستيراد القديم ما يشتغل أونلاين */
   }
@@ -1818,7 +1818,12 @@ function coMailTable(list){
     return `<tr style="background:${bg}">${cells.map((c, k) => `<td style="${MAIL_TD}${k === 3 ? ";min-width:260px" : (k === 1 || k === 2 || k === 4) ? ";white-space:nowrap" : ""}">${c}</td>`).join("")}</tr>`; }).join("");
   return `<table dir="rtl" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Tahoma,Arial,sans-serif;background:#ffffff"><thead><tr>${head.map(h => `<th style="${MAIL_TH}">${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
 }
+/* كل موظف من موظفي الشركة له عقد: التذكير يوصله بخطابات عقده فقط */
+const coMap = () => (typeof CO_USER_CONTRACT !== "undefined" && CO_USER_CONTRACT) || {};
+const coOf = n => coMap()[n] || "";
 function openCoMail(names, list, one){
+  if (names.length > 1 && names.some(coOf)) { names.forEach(n => openCoMail([n], list, one)); return; }
+  if (names.length === 1 && coOf(names[0])) { list = list.filter(l => l.contract === coOf(names[0])); if (!list.length) { if (!one) toast(`ما فيه خطابات معلقة على ${CONTRACTS[coOf(names[0])] || coOf(names[0])}`); return; } }
   if (!list.length) { toast("ما فيه خطابات معلقة، المقاول رد على الكل"); return; }
   const greet = names.length === 1 ? `الأستاذ/ ${names[0]}      المحترم` : `الزملاء الكرام: ${names.join("، ")}      المحترمين`;
   const intro = one ? `نود تذكيركم بخطاب الشركة التالي الذي لم يرد عليه المقاول (${COMPANY}) بعد:` : `نود تذكيركم بخطابات الشركة التي لم يرد عليها المقاول (${COMPANY}) بعد (${toAr(list.length)}):`;
@@ -1838,7 +1843,8 @@ function fineMailTable(list){
   return `<table dir="rtl" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Tahoma,Arial,sans-serif;background:#ffffff"><thead><tr>${head.map(h => `<th style="${MAIL_TH}">${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
 }
 function openFineMail(names){
-  const list = fineDue();
+  if (names.length > 1 && names.some(coOf)) { names.forEach(n => openFineMail([n])); return; }
+  const list = fineDue().filter(l => names.length !== 1 || !coOf(names[0]) || l.contract === coOf(names[0]));
   if (!list.length) { toast("ما فيه خطابات تستحق غرامة الحين"); return; }
   const by = FINES.map(f => [f, list.filter(l => nextFine(l) === f).length]).filter(x => x[1]);
   const total = by.reduce((s, [f, n]) => s + f.amt * n, 0);
@@ -2120,7 +2126,8 @@ const CLOUD_KINDS = ["rc","co","fines","maint","stock","depts","log"];
 const clSynced = {};
 const canon = x => JSON.stringify(x, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, kk) => (o[kk] = v[kk], o), {}) : v);
 const clRid = (k, x) => (k === "depts" || k === "log") ? String(x.id) : (x._k || (x._k = newId()));
-const clRow = (k, x) => ({kind:k, rid:clRid(k, x), data:x, names:k === "rc" ? (x.assignees || []).map(a => a.name) : [], dept:x.dept || DEPT0, updated_by:me ? me.name : null});
+/* خطابات الهيئة: أسماء المكلفين · خطابات الشركة والغرامات: رقم العقد (قاعدة البيانات تعطي كل موظف عقده فقط) */
+const clRow = (k, x) => ({kind:k, rid:clRid(k, x), data:x, names:k === "rc" ? (x.assignees || []).map(a => a.name) : (k === "co" || k === "fines") && x.contract ? [x.contract] : [], dept:x.dept || DEPT0, updated_by:me ? me.name : null});
 const clUserRow = u => ({name:u.name, email:String(u.email || "").trim().toLowerCase(), role:u.role, dept:u.dept || DEPT0, co_access:CO_STORE_USERS.includes(u.name)});
 function clBaseline(ks){
   (ks || CLOUD_KINDS).forEach(k => { clSynced[k] = new Map((store[k] || []).map(x => [clRid(k, x), canon(x)])); });
@@ -2279,7 +2286,7 @@ function pushToCloud(){
   };
 }
 /* نقل البيانات للنسخة الأونلاين: ملف واحد فيه كل البيانات وإعدادات المنصة (بدون كلمات المرور) */
-const cloudConfig = () => ({NAMES_EN, DATA_EN, CONTRACTS, COMPANY, ALL_EMPS, OWNER, CHIEF, CO_STORE_USERS, EMP_MAIL, OWNER_MAIL, COMPANY_EN});
+const cloudConfig = () => ({NAMES_EN, DATA_EN, CONTRACTS, COMPANY, ALL_EMPS, OWNER, CHIEF, CO_STORE_USERS, EMP_MAIL, OWNER_MAIL, COMPANY_EN, CO_USER_CONTRACT:coMap()});
 
 async function writeFile(dir, name, content){ const fh = await dir.getFileHandle(name, {create:true}); const w = await fh.createWritable(); await w.write(content); await w.close(); }
 async function readFile(dir, name){ try { const fh = await dir.getFileHandle(name); return await (await fh.getFile()).text(); } catch(e){ if (e.name === "NotFoundError") return null; throw e; } }
