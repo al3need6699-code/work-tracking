@@ -1765,6 +1765,24 @@ function mailDetailTable(l, names){
   return `<table dir="rtl" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Tahoma,Arial,sans-serif;background:#ffffff;min-width:520px;max-width:760px">${rows.map(([k, v], i) =>
     `<tr><th style="${MAIL_TH};width:190px">${k}</th><td style="${MAIL_TD};background:${i % 2 ? "#F4F6FB" : "#FFFFFF"}">${v}</td></tr>`).join("")}</table>`;
 }
+/* رسالة تذكير خطابات الهيئة: النص الرسمي، وتحته جدول المعاملة/المعاملات بستة أعمدة، وبعده الختام */
+function rcReminderHtml(greet, list){
+  const many = list.length > 1;
+  const P = "margin:0 0 10px;color:#1B2440;font-size:13.5px;line-height:1.9";
+  const head = ["رقم المعاملة", "جهة الوارد", "الموضوع", "القسم المسؤول", "تاريخ الإحالة", "تاريخ الاستحقاق"];
+  const body = list.map((l, i) => { const bg = i % 2 ? "#F4F6FB" : "#FFFFFF";
+    const cells = [esc(l.id), esc(l.from || "—"), esc(l.title), esc(l.raw.section || "السكنية"), esc(l.date || "—"), esc(l.adminDue || l.due || "—")];
+    return `<tr style="background:${bg}">${cells.map((c, k) => `<td style="${MAIL_TD}${k === 2 ? ";min-width:260px" : k === 1 ? ";min-width:150px" : ";white-space:nowrap"}">${c}</td>`).join("")}</tr>`; }).join("");
+  const table = `<table dir="rtl" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-family:Tahoma,Arial,sans-serif;background:#ffffff;margin:4px 0 14px"><thead><tr>${head.map(h => `<th style="${MAIL_TH}">${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`;
+  return `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#ffffff;color:#1B2440;text-align:right">
+    <p style="${P};font-weight:bold">${esc(greet)}</p>
+    <p style="${P}">السلام عليكم ورحمة الله وبركاته،</p>
+    <p style="${P}">نفيدكم بأنه حتى تاريخه لم يصلنا ردكم بشأن ${many ? "المعاملات المشار إليها" : "المعاملة المشار إليها"}، لذا نأمل منكم التكرم بالإفادة حيالها واستكمال اللازم.</p>
+    ${table}
+    <p style="${P}">شاكرين لكم حسن تعاونكم.</p>
+    <p style="${P}">وتقبلوا خالص التحية والتقدير</p>
+    <p style="${P}"><b>${esc(meName())}</b></p></div>`;
+}
 function mailHtml(greet, intro, rows, outro){
   const P = "margin:0 0 10px;color:#1B2440;font-size:13.5px";
   return `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#ffffff;color:#1B2440;text-align:right">
@@ -1820,16 +1838,14 @@ function openMail(l, names){
   names = names.filter(n => { const a = l.assignees.find(x => x.name === n); return a && isOpenAsg(a); });
   if (!names.length) { toast("الخطاب تم الرد عليه أو مغلق، ما يحتاج تذكير"); return; }
   const one = names.length === 1;
-  const html = mailHtml(one ? `الأستاذ/ ${names[0]}      المحترم` : `الزملاء الكرام: ${names.join("، ")}      المحترمين`,
-    "نفيدكم بأنه لم يصلنا ردكم على المعاملة:", mailDetailTable(l, names), `نأمل إعداد الرد والإفادة بما تم قبل ${l.effLabel}.`);
+  const html = rcReminderHtml(one ? `الأستاذ/ ${names[0]}      المحترم` : `الزملاء الكرام: ${names.join("، ")}      المحترمين`, [l]);
   sendMail(names, mailParts(l, names).subject, html, l.raw, `إلى: ${names.join("، ")}`);
 }
 /* تذكير شامل: كل الخطابات المعلقة على الموظف في جدول واحد */
 function openMailPending(name){
   const rows = pendingOf(name);
   if (!rows.length) { toast(`ما على ${name} خطابات معلقة، كل خطاباته تم الرد عليها`); return; }
-  const html = mailHtml(`الأستاذ/ ${name}      المحترم`, rows.length === 1 ? "نفيدكم بأنه لم يصلنا ردكم على المعاملة:" : `نفيدكم بأنه لم يصلنا ردكم على المعاملات التالية (${toAr(rows.length)}):`, rows.length === 1 ? mailDetailTable(rows[0].l, [name]) : rows,
-    "نأمل إعداد الرد والإفادة بما تم قبل تاريخ الاستحقاق لكل معاملة.");
+  const html = rcReminderHtml(`الأستاذ/ ${name}      المحترم`, rows.map(r => r.l));
   sendMail([name], rows.length === 1 ? mailParts(rows[0].l).subject : `معاملات لم يصلنا الرد عليها (${toAr(rows.length)})`, html, null, `تذكير شامل إلى: ${name} · ${toAr(rows.length)} خطاب`);
 }
 function mailBox(l){
