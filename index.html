@@ -853,10 +853,23 @@ window.CLOUD_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
   const sb = window.supabase.createClient(window.CLOUD_URL, window.CLOUD_KEY, {auth:{persistSession:true, autoRefreshToken:true}});
   const C = window.CLOUD = {sb, me:null, rows:{}, profiles:[], invites:{}, config:null, lastPull:null};
 
+  /* الوضع الليلي/النهاري في شاشة الدخول (نفس الإعداد المحفوظ في المنصة) */
+  const curTheme = () => { try { const t = localStorage.getItem("rcjy-theme"); if (t === "dark" || t === "light") return t; } catch(e) {} try { return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } catch(e) { return "light"; } };
+  document.documentElement.setAttribute("data-theme", curTheme());
+  const themeBtn = () => { const d = curTheme() === "dark";
+    return `<div class="authprefs"><button type="button" class="pref" id="cTheme" title="${d ? "التبديل للوضع النهاري (فاتح)" : "التبديل للوضع الليلي (داكن)"}" style="width:auto;padding:0 12px;font-size:12.5px">${d ? "☀️ نهاري" : "🌙 ليلي"}</button></div>`; };
   function shell(inner){
     const logo = document.querySelector(".logo")?.getAttribute("src") || "";
-    $c("#authBody").innerHTML = `<img class="alogo" src="${logo}" alt="الهيئة الملكية للجبيل وينبع"><h2>منصة متابعة الأعمال</h2><p class="asub">إدارة المباني · قسم صيانة مباني المنطقة السكنية</p>${inner}`;
+    $c("#authBody").innerHTML = `${themeBtn()}<img class="alogo" src="${logo}" alt="الهيئة الملكية للجبيل وينبع"><h2>منصة متابعة الأعمال</h2><p class="asub">إدارة المباني · قسم صيانة مباني المنطقة السكنية</p>${inner}`;
     $c("#auth").hidden = false; document.body.classList.add("locked");
+    const flip = () => {
+      const t = curTheme() === "dark" ? "light" : "dark";
+      try { localStorage.setItem("rcjy-theme", t); } catch(e) {}
+      document.documentElement.setAttribute("data-theme", t);
+      $c("#cTheme").outerHTML = themeBtn().replace(/^<div class="authprefs">|<\/div>$/g, "");
+      $c("#cTheme").onclick = flip;
+    };
+    $c("#cTheme").onclick = flip;
   }
   const AR_ERR = m => /Invalid login/i.test(m) ? "البريد أو كلمة المرور غير صحيحة"
     : /invalid_code/i.test(m) ? "كود التفعيل غير صحيح أو مستخدم من قبل"
